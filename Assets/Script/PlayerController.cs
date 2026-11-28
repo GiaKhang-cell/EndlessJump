@@ -1,13 +1,14 @@
 ﻿
 using UnityEngine;
-using UnityEngine.InputSystem; // Thêm thư viện này
+using UnityEngine.InputSystem;
 
 public class PlayerController : MonoBehaviour
 {
     [Header("Cài đặt lực nhảy")]
-    public float minJumpForce = 6f;
-    public float maxJumpForce = 18f;
-    public float chargeSpeed = 16f;
+    public float forwardJumpSpeed = 4.5f; // Tốc độ bay tới khi nhảy
+    public float minJumpForce = 6f;       // Lực nhảy lên tối thiểu
+    public float maxJumpForce = 18f;      // Lực nhảy lên tối đa
+    public float chargeSpeed = 18f;       // Tốc độ tích lực
 
     private Rigidbody2D rb;
     private float currentJumpForce;
@@ -27,7 +28,8 @@ public class PlayerController : MonoBehaviour
     {
         if (isDead) return;
 
-        // Hỗ trợ cả chuột trái trên PC lẫn chạm ngón tay trên điện thoại
+      
+
         bool isPressedDown = (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) ||
                              (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame);
 
@@ -37,12 +39,14 @@ public class PlayerController : MonoBehaviour
         bool isReleased = (Mouse.current != null && Mouse.current.leftButton.wasReleasedThisFrame) ||
                           (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasReleasedThisFrame);
 
+        // 1. Bắt đầu giữ màn hình để tụ lực
         if (isPressedDown && isGrounded)
         {
             isCharging = true;
             currentJumpForce = minJumpForce;
         }
 
+        // 2. Đang giữ -> Tăng lực & ép lùn nhân vật
         if (isHolding && isCharging)
         {
             currentJumpForce += chargeSpeed * Time.deltaTime;
@@ -52,6 +56,7 @@ public class PlayerController : MonoBehaviour
             transform.localScale = new Vector3(1f + squashRatio * 0.2f, 1f - squashRatio * 0.35f, 1f);
         }
 
+        // 3. Thả tay -> Nhảy vọt chéo về phía trước!
         if (isReleased && isCharging)
         {
             Jump();
@@ -64,7 +69,8 @@ public class PlayerController : MonoBehaviour
         isGrounded = false;
         transform.localScale = Vector3.one;
 
-        rb.linearVelocity = new Vector2(0f, 0f);
+        // Bay tới phía trước với vận tốc forwardJumpSpeed và bật lên cao
+        rb.linearVelocity = new Vector2(forwardJumpSpeed, 0f);
         rb.AddForce(Vector2.up * currentJumpForce, ForceMode2D.Impulse);
     }
 
@@ -75,6 +81,8 @@ public class PlayerController : MonoBehaviour
         if (collision.gameObject.CompareTag("SafeGround"))
         {
             isGrounded = true;
+            // Đáp xuống mặt cột là dừng trượt ngang ngay lập tức để đứng vững
+            rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
 
             if (collision.gameObject != lastPlatform)
             {
@@ -85,9 +93,24 @@ public class PlayerController : MonoBehaviour
         }
         else if (collision.gameObject.CompareTag("Obstacle"))
         {
-            isDead = true;
-            isCharging = false;
-            Debug.Log("Game Over! Tổng điểm: " + score);
+            Die();
         }
+    }
+
+    private void OnCollisionExit2D(Collision2D collision)
+    {
+        if (collision.gameObject.CompareTag("SafeGround"))
+        {
+            isGrounded = false;
+        }
+    }
+
+    void Die()
+    {
+        if (isDead) return;
+        isDead = true;
+        isCharging = false;
+        rb.linearVelocity = Vector2.zero;
+        Debug.Log("Game Over! Tổng điểm: " + score);
     }
 }
