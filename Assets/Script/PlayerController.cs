@@ -19,10 +19,13 @@ public class PlayerController : MonoBehaviour
     private GameObject lastPlatform;
     private PlatformMover currentPlatform;
 
-    private float jumpTimer = 0f; // Bộ đếm chống dính bục ngay khoảnh khắc vừa bật nhảy
+    private float jumpTimer = 0f;
 
     void Start()
     {
+        // Đảm bảo thời gian chạy bình thường mỗi khi bắt đầu hoặc chơi lại ván mới
+        Time.timeScale = 1f;
+
         rb = GetComponent<Rigidbody2D>();
         currentJumpForce = minJumpForce;
     }
@@ -69,12 +72,10 @@ public class PlayerController : MonoBehaviour
 
         if (isJumping)
         {
-            // Ép cứng vận tốc bay sang phải trong suốt thời gian bay trên không
             rb.linearVelocity = new Vector2(forwardJumpSpeed, rb.linearVelocity.y);
         }
         else if (isGrounded && currentPlatform != null)
         {
-            // Trôi sang trái cùng tốc độ với bục khi đang đứng
             rb.linearVelocity = new Vector2(-currentPlatform.moveSpeed, rb.linearVelocity.y);
         }
     }
@@ -84,13 +85,11 @@ public class PlayerController : MonoBehaviour
         isCharging = false;
         isGrounded = false;
         isJumping = true;
-        jumpTimer = 0.12f; // Khóa kiểm tra tiếp đất trong 0.12s đầu để thoát hẳn khỏi mặt bục
+        jumpTimer = 0.12f;
         currentPlatform = null;
         transform.localScale = Vector3.one;
 
-        // Nhấc nhẹ nhân vật lên 0.05 đơn vị để không bao giờ bị cấn collider lúc phình lại scale
         transform.position += Vector3.up * 0.05f;
-
         rb.linearVelocity = new Vector2(forwardJumpSpeed, currentJumpForce);
     }
 
@@ -100,7 +99,6 @@ public class PlayerController : MonoBehaviour
 
         if (collision.gameObject.CompareTag("SafeGround"))
         {
-            // Bỏ qua nếu vừa mới bấm nhảy chưa được 0.12 giây
             if (jumpTimer > 0f) return;
 
             isGrounded = true;
@@ -124,7 +122,6 @@ public class PlayerController : MonoBehaviour
     {
         if (isDead || jumpTimer > 0f) return;
 
-        // Đảm bảo luôn nhận diện đang đứng trên bục kể cả khi vừa trượt nhẹ
         if (collision.gameObject.CompareTag("SafeGround") && !isJumping)
         {
             isGrounded = true;
@@ -152,6 +149,10 @@ public class PlayerController : MonoBehaviour
         isJumping = false;
         currentPlatform = null;
         rb.linearVelocity = Vector2.zero;
+
+        // Đóng băng toàn bộ game (bục ngừng trôi, nhân vật đứng hình)
+        Time.timeScale = 0f;
+
         UnityEngine.Debug.Log("Game Over! Tổng điểm: " + score);
     }
 }
