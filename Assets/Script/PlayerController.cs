@@ -1,22 +1,25 @@
-﻿
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.InputSystem;
 
 public class PlayerController : MonoBehaviour
 {
     [Header("Cài đặt lực nhảy")]
-    public float forwardJumpSpeed = 4.5f; // Tốc độ bay tới khi nhảy
-    public float minJumpForce = 6f;       // Lực nhảy lên tối thiểu
-    public float maxJumpForce = 18f;      // Lực nhảy lên tối đa
-    public float chargeSpeed = 18f;       // Tốc độ tích lực
+    public float forwardJumpSpeed = 6.5f;
+    public float minJumpForce = 6f;
+    public float maxJumpForce = 20f;
+    public float chargeSpeed = 18f;
 
     private Rigidbody2D rb;
     private float currentJumpForce;
     private bool isGrounded = false;
     private bool isCharging = false;
+    private bool isJumping = false;
     private bool isDead = false;
     private int score = 0;
     private GameObject lastPlatform;
+    private PlatformMover currentPlatform;
+
+    private float jumpTimer = 0f; // Bộ đếm chống dính bục ngay khoảnh khắc vừa bật nhảy
 
     void Start()
     {
@@ -28,10 +31,10 @@ public class PlayerController : MonoBehaviour
     {
         if (isDead) return;
 
-      
-
-        bool isPressedDown = (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) ||
-                             (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame);
+        if (jumpTimer > 0f)
+        {
+            jumpTimer -= Time.deltaTime;
+        }
 
         bool isHolding = (Mouse.current != null && Mouse.current.leftButton.isPressed) ||
                          (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.isPressed);
@@ -39,14 +42,12 @@ public class PlayerController : MonoBehaviour
         bool isReleased = (Mouse.current != null && Mouse.current.leftButton.wasReleasedThisFrame) ||
                           (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasReleasedThisFrame);
 
-        // 1. Bắt đầu giữ màn hình để tụ lực
-        if (isPressedDown && isGrounded)
+        if (isHolding && isGrounded && !isCharging && !isJumping)
         {
             isCharging = true;
             currentJumpForce = minJumpForce;
         }
 
-        // 2. Đang giữ -> Tăng lực & ép lùn nhân vật
         if (isHolding && isCharging)
         {
             currentJumpForce += chargeSpeed * Time.deltaTime;
@@ -56,10 +57,25 @@ public class PlayerController : MonoBehaviour
             transform.localScale = new Vector3(1f + squashRatio * 0.2f, 1f - squashRatio * 0.35f, 1f);
         }
 
-        // 3. Thả tay -> Nhảy vọt chéo về phía trước!
         if (isReleased && isCharging)
         {
             Jump();
+        }
+    }
+
+    void FixedUpdate()
+    {
+        if (isDead) return;
+
+        if (isJumping)
+        {
+            // Ép cứng vận tốc bay sang phải trong suốt thời gian bay trên không
+            rb.linearVelocity = new Vector2(forwardJumpSpeed, rb.linearVelocity.y);
+        }
+        else if (isGrounded && currentPlatform != null)
+        {
+            // Trôi sang trái cùng tốc độ với bục khi đang đứng
+            rb.linearVelocity = new Vector2(-currentPlatform.moveSpeed, rb.linearVelocity.y);
         }
     }
 
@@ -67,11 +83,15 @@ public class PlayerController : MonoBehaviour
     {
         isCharging = false;
         isGrounded = false;
+        isJumping = true;
+        jumpTimer = 0.12f; // Khóa kiểm tra tiếp đất trong 0.12s đầu để thoát hẳn khỏi mặt bục
+        currentPlatform = null;
         transform.localScale = Vector3.one;
 
-        // Bay tới phía trước với vận tốc forwardJumpSpeed và bật lên cao
-        rb.linearVelocity = new Vector2(forwardJumpSpeed, 0f);
-        rb.AddForce(Vector2.up * currentJumpForce, ForceMode2D.Impulse);
+        // Nhấc nhẹ nhân vật lên 0.05 đơn vị để không bao giờ bị cấn collider lúc phình lại scale
+        transform.position += Vector3.up * 0.05f;
+
+        rb.linearVelocity = new Vector2(forwardJumpSpeed, currentJumpForce);
     }
 
     private void OnCollisionEnter2D(Collision2D collision)
@@ -80,15 +100,18 @@ public class PlayerController : MonoBehaviour
 
         if (collision.gameObject.CompareTag("SafeGround"))
         {
+            // Bỏ qua nếu vừa mới bấm nhảy chưa được 0.12 giây
+            if (jumpTimer > 0f) return;
+
             isGrounded = true;
-            // Đáp xuống mặt cột là dừng trượt ngang ngay lập tức để đứng vững
-            rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+            isJumping = false;
+            currentPlatform = collision.gameObject.GetComponentInParent<PlatformMover>();
 
             if (collision.gameObject != lastPlatform)
             {
                 lastPlatform = collision.gameObject;
                 score++;
-                Debug.Log("Điểm: " + score);
+                UnityEngine.Debug.Log("Điểm: " + score);
             }
         }
         else if (collision.gameObject.CompareTag("Obstacle"))
@@ -97,11 +120,27 @@ public class PlayerController : MonoBehaviour
         }
     }
 
+    private void OnCollisionStay2D(Collision2D collision)
+    {
+        if (isDead || jumpTimer > 0f) return;
+
+        // Đảm bảo luôn nhận diện đang đứng trên bục kể cả khi vừa trượt nhẹ
+        if (collision.gameObject.CompareTag("SafeGround") && !isJumping)
+        {
+            isGrounded = true;
+            if (currentPlatform == null)
+            {
+                currentPlatform = collision.gameObject.GetComponentInParent<PlatformMover>();
+            }
+        }
+    }
+
     private void OnCollisionExit2D(Collision2D collision)
     {
         if (collision.gameObject.CompareTag("SafeGround"))
         {
             isGrounded = false;
+            currentPlatform = null;
         }
     }
 
@@ -110,7 +149,9 @@ public class PlayerController : MonoBehaviour
         if (isDead) return;
         isDead = true;
         isCharging = false;
+        isJumping = false;
+        currentPlatform = null;
         rb.linearVelocity = Vector2.zero;
-        Debug.Log("Game Over! Tổng điểm: " + score);
+        UnityEngine.Debug.Log("Game Over! Tổng điểm: " + score);
     }
 }

@@ -12,10 +12,7 @@ public class CameraFollow : MonoBehaviour
         float newX = transform.position.x + autoScrollSpeed * Time.deltaTime;
 
         // 2. Nếu nhân vật nhảy tiến lên nhanh hơn tốc độ trôi của Camera thì Camera bám theo
-        if (player != null && player.position.x + leadOffsetX > newX)
-        {
-            newX = player.position.x + leadOffsetX;
-        }
+   
 
         transform.position = new Vector3(newX, transform.position.y, transform.position.z);
     }
